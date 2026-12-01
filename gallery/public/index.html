@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>Gallery</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="script.js" defer></script>
+</head>
+<body>
+  <div id="app">
+    <header class="site-header">
+      <div class="header-inner">
+        <div class="brand">
+          <svg class="brand-mark" viewBox="0 0 24 24" width="26" height="26" aria-hidden="true" focusable="false">
+            <rect x="3" y="3" width="8" height="11" rx="2" fill="currentColor"/>
+            <rect x="13" y="3" width="8" height="6" rx="2" fill="currentColor" opacity=".55"/>
+            <rect x="3" y="16" width="8" height="5" rx="2" fill="currentColor" opacity=".55"/>
+            <rect x="13" y="11" width="8" height="10" rx="2" fill="currentColor" opacity=".8"/>
+          </svg>
+          <h1 class="brand-title">Gallery</h1>
+          <span id="count" class="count" aria-live="polite">Loading…</span>
+        </div>
+
+        <div class="controls">
+          <div class="search">
+            <svg class="search-icon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false">
+              <circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="2"/>
+              <path d="M16.5 16.5 21 21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+            </svg>
+            <label class="visually-hidden" for="search">Search images by filename</label>
+            <input id="search" class="search-input" type="search" placeholder="Search by filename" autocomplete="off" spellcheck="false">
+          </div>
+
+          <label class="visually-hidden" for="sort">Sort images</label>
+          <select id="sort" class="select">
+            <option value="newest">Newest</option>
+            <option value="oldest">Oldest</option>
+            <option value="name">Name A–Z</option>
+            <option value="largest">Largest</option>
+          </select>
+
+          <button id="theme-toggle" class="btn btn-icon" type="button" aria-label="Switch theme">
+            <svg class="icon-moon" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false">
+              <path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
+            </svg>
+            <svg class="icon-sun" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false">
+              <circle cx="12" cy="12" r="4" fill="none" stroke="currentColor" stroke-width="2"/>
+              <path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+            </svg>
+          </button>
+
+          <button id="upload-btn" class="btn btn-primary" type="button">
+            <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false">
+              <path d="M12 16V4M7 9l5-5 5 5M4 17v2a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+            <span>Upload</span>
+          </button>
+          <input id="file-input" class="visually-hidden" type="file" multiple tabindex="-1" aria-hidden="true"
+                 accept=".jpg,.jpeg,.png,.gif,.webp,.avif,image/jpeg,image/png,image/gif,image/webp,image/avif">
+        </div>
+      </div>
+    </header>
+
+    <main id="main" class="main" aria-busy="true">
+      <div id="skeleton" class="grid" aria-hidden="true">
+        <div class="skeleton"></div>
+        <div class="skeleton"></div>
+        <div class="skeleton"></div>
+        <div class="skeleton"></div>
+        <div class="skeleton"></div>
+        <div class="skeleton"></div>
+        <div class="skeleton"></div>
+        <div class="skeleton"></div>
+        <div class="skeleton"></div>
+        <div class="skeleton"></div>
+      </div>
+
+      <div id="grid" class="grid" hidden></div>
+
+      <section id="state-empty" class="state" hidden>
+        <svg class="state-art" viewBox="0 0 64 64" width="72" height="72" aria-hidden="true" focusable="false">
+          <rect x="8" y="12" width="48" height="40" rx="6" fill="none" stroke="currentColor" stroke-width="3"/>
+          <circle cx="24" cy="26" r="5" fill="currentColor"/>
+          <path d="m10 46 14-13 10 9 8-7 12 11" fill="none" stroke="currentColor" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+        </svg>
+        <h2 class="state-title">No images yet — upload some</h2>
+        <p class="state-text">Drop files anywhere on this page, or pick them from your device. JPG, PNG, GIF, WebP and AVIF up to 10 MB.</p>
+        <button id="empty-upload-btn" class="btn btn-primary" type="button">Choose images</button>
+      </section>
+
+      <section id="state-nomatch" class="state" hidden>
+        <svg class="state-art" viewBox="0 0 64 64" width="72" height="72" aria-hidden="true" focusable="false">
+          <circle cx="28" cy="28" r="16" fill="none" stroke="currentColor" stroke-width="3"/>
+          <path d="M40 40 54 54M22 22l12 12M34 22 22 34" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"/>
+        </svg>
+        <h2 class="state-title">No matches</h2>
+        <p id="nomatch-text" class="state-text">No images match your search.</p>
+        <button id="clear-search" class="btn" type="button">Clear search</button>
+      </section>
+
+      <section id="state-error" class="state" hidden>
+        <svg class="state-art" viewBox="0 0 64 64" width="72" height="72" aria-hidden="true" focusable="false">
+          <path d="M32 8 58 54H6Z" fill="none" stroke="currentColor" stroke-width="3" stroke-linejoin="round"/>
+          <path d="M32 26v14" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"/>
+          <circle cx="32" cy="46" r="2" fill="currentColor"/>
+        </svg>
+        <h2 class="state-title">Couldn't load the gallery</h2>
+        <p id="error-text" class="state-text">Something went wrong.</p>
+        <button id="retry-btn" class="btn btn-primary" type="button">Try again</button>
+      </section>
+    </main>
+  </div>
+
+  <!-- Drag-and-drop overlay -->
+  <div id="drop-overlay" class="drop-overlay" hidden aria-hidden="true">
+    <div class="drop-panel">
+      <svg viewBox="0 0 24 24" width="44" height="44" aria-hidden="true" focusable="false">
+        <path d="M12 16V4M7 9l5-5 5 5M4 17v2a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+      <p class="drop-title">Drop images to upload</p>
+      <p class="drop-hint">JPG, PNG, GIF, WebP, AVIF · up to 10 MB each</p>
+    </div>
+  </div>
+
+  <!-- Upload progress -->
+  <div id="upload-status" class="upload-status" role="status" aria-live="polite" hidden>
+    <span class="spinner" aria-hidden="true"></span>
+    <span id="upload-status-text">Uploading…</span>
+    <span class="upload-track" aria-hidden="true"><span id="upload-bar" class="upload-bar"></span></span>
+  </div>
+
+  <!-- Lightbox -->
+  <div id="lightbox" class="lightbox" role="dialog" aria-modal="true" aria-labelledby="lightbox-name" hidden>
+    <div class="lightbox-bar">
+      <span id="lightbox-counter" class="lightbox-counter" aria-live="polite">0 / 0</span>
+      <div class="lightbox-actions">
+        <a id="lightbox-download" class="lb-btn" href="#" download aria-label="Download image">
+          <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false">
+            <path d="M12 4v12M7 11l5 5 5-5M4 20h16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+        </a>
+        <button id="lightbox-close" class="lb-btn" type="button" aria-label="Close viewer">
+          <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false">
+            <path d="M6 6l12 12M18 6 6 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+          </svg>
+        </button>
+      </div>
+    </div>
+
+    <div id="lightbox-stage" class="lightbox-stage">
+      <img id="lightbox-img" class="lightbox-img" alt="">
+    </div>
+
+    <button id="lightbox-prev" class="lb-btn lb-nav lb-prev" type="button" aria-label="Previous image">
+      <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" focusable="false">
+        <path d="m15 5-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+    </button>
+    <button id="lightbox-next" class="lb-btn lb-nav lb-next" type="button" aria-label="Next image">
+      <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" focusable="false">
+        <path d="m9 5 7 7-7 7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+    </button>
+
+    <div class="lightbox-info">
+      <p id="lightbox-name" class="lightbox-name"></p>
+      <p id="lightbox-meta" class="lightbox-meta"></p>
+    </div>
+  </div>
+
+  <!-- Confirm dialog -->
+  <div id="confirm" class="confirm" role="alertdialog" aria-modal="true" aria-labelledby="confirm-title" aria-describedby="confirm-message" hidden>
+    <div class="confirm-panel">
+      <h2 id="confirm-title" class="confirm-title">Delete image?</h2>
+      <p id="confirm-message" class="confirm-message"></p>
+      <div class="confirm-actions">
+        <button id="confirm-cancel" class="btn" type="button">Cancel</button>
+        <button id="confirm-ok" class="btn btn-danger" type="button">Delete</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toasts -->
+  <div id="toasts" class="toasts"></div>
+
+  <template id="card-template">
+    <figure class="card">
+      <button type="button" class="card-open">
+        <img class="card-img" alt="" loading="lazy" decoding="async">
+      </button>
+      <figcaption class="card-caption">
+        <span class="card-name"></span>
+        <span class="card-size"></span>
+      </figcaption>
+      <button type="button" class="card-delete">
+        <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false">
+          <path d="M4 7h16M10 11v6M14 11v6M9 7V4h6v3M6 7l1 13h10l1-13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+      </button>
+    </figure>
+  </template>
+
+  <template id="toast-template">
+    <div class="toast">
+      <span class="toast-dot" aria-hidden="true"></span>
+      <p class="toast-message"></p>
+      <button type="button" class="toast-close" aria-label="Dismiss notification">
+        <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false">
+          <path d="M6 6l12 12M18 6 6 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+        </svg>
+      </button>
+    </div>
+  </template>
+</body>
+</html>

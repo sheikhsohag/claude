@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 800">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#f7f3d0"/>
+      <stop offset="0.55" stop-color="#cfe8c0"/>
+      <stop offset="1" stop-color="#8fc7a0"/>
+    </linearGradient>
+    <radialGradient id="sun" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#fffbe0"/>
+      <stop offset="1" stop-color="#fffbe0" stop-opacity="0"/>
+    </radialGradient>
+    <g id="pine">
+      <path d="M0 -200 L-34 -120 H-16 L-52 -50 H-26 L-70 30 H-10 V70 H10 V30 H70 L26 -50 H52 L16 -120 H34Z"/>
+    </g>
+  </defs>
+  <rect width="600" height="800" fill="url(#sky)"/>
+  <circle cx="320" cy="250" r="240" fill="url(#sun)"/>
+  <g fill="#a9d4b0">
+    <use href="#pine" transform="translate(60 520) scale(1.1)"/>
+    <use href="#pine" transform="translate(190 500) scale(1.3)"/>
+    <use href="#pine" transform="translate(330 520) scale(1.05)"/>
+    <use href="#pine" transform="translate(450 495) scale(1.35)"/>
+    <use href="#pine" transform="translate(560 525) scale(1.1)"/>
+  </g>
+  <rect y="560" width="600" height="240" fill="#a9d4b0"/>
+  <g fill="#5fa57c">
+    <use href="#pine" transform="translate(10 620) scale(1.5)"/>
+    <use href="#pine" transform="translate(130 640) scale(1.25)"/>
+    <use href="#pine" transform="translate(265 615) scale(1.6)"/>
+    <use href="#pine" transform="translate(400 645) scale(1.3)"/>
+    <use href="#pine" transform="translate(530 620) scale(1.55)"/>
+  </g>
+  <rect y="690" width="600" height="110" fill="#5fa57c"/>
+  <g fill="#1f5a48">
+    <use href="#pine" transform="translate(70 740) scale(2)"/>
+    <use href="#pine" transform="translate(215 770) scale(1.6)"/>
+    <use href="#pine" transform="translate(360 735) scale(2.2)"/>
+    <use href="#pine" transform="translate(520 765) scale(1.8)"/>
+  </g>
+  <path d="M0 800 V770 Q150 740 300 765 T600 755 V800Z" fill="#123c33"/>
+</svg>

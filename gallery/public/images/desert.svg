@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 600">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#5ec6d6"/>
+      <stop offset="0.6" stop-color="#f9e4b7"/>
+      <stop offset="1" stop-color="#ffc27a"/>
+    </linearGradient>
+    <linearGradient id="d1" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#f6b65c"/>
+      <stop offset="1" stop-color="#e58a3c"/>
+    </linearGradient>
+    <linearGradient id="d2" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#ee9a45"/>
+      <stop offset="1" stop-color="#c9642a"/>
+    </linearGradient>
+    <linearGradient id="d3" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#d9742f"/>
+      <stop offset="1" stop-color="#9c421f"/>
+    </linearGradient>
+  </defs>
+  <rect width="800" height="600" fill="url(#sky)"/>
+  <circle cx="610" cy="150" r="58" fill="#fff6d6"/>
+  <path d="M0 330 L90 300 L150 250 H260 L300 300 L420 310 L470 270 H560 L610 315 L800 325 V420 H0Z" fill="#e9a88a" opacity="0.7"/>
+  <path d="M0 400 Q200 300 420 380 T800 350 V600 H0Z" fill="url(#d1)"/>
+  <path d="M0 470 Q160 400 340 450 Q520 500 800 410 V600 H0Z" fill="url(#d2)"/>
+  <path d="M0 540 Q240 460 460 530 Q640 580 800 510 V600 H0Z" fill="url(#d3)"/>
+  <g fill="none" stroke="#2f6b4f" stroke-linecap="round">
+    <path d="M190 470 V380" stroke-width="20"/>
+    <path d="M190 440 H158 V408" stroke-width="13" stroke-linejoin="round"/>
+    <path d="M190 422 H224 V392" stroke-width="13" stroke-linejoin="round"/>
+    <path d="M600 500 V436" stroke-width="14"/>
+    <path d="M600 478 H578 V458" stroke-width="9" stroke-linejoin="round"/>
+    <path d="M600 466 H622 V448" stroke-width="9" stroke-linejoin="round"/>
+  </g>
+</svg>
