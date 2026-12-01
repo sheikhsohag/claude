@@ -61,6 +61,10 @@
                  accept=".jpg,.jpeg,.png,.gif,.webp,.avif,image/jpeg,image/png,image/gif,image/webp,image/avif">
         </div>
       </div>
+      <nav id="album-bar" class="album-bar" aria-label="Albums" hidden>
+        <div id="album-list" class="album-list"></div>
+        <button id="album-new" class="album-chip album-new" type="button">+ New album</button>
+      </nav>
     </header>
 
     <main id="main" class="main" aria-busy="true">
@@ -85,7 +89,7 @@
           <circle cx="24" cy="26" r="5" fill="currentColor"/>
           <path d="m10 46 14-13 10 9 8-7 12 11" fill="none" stroke="currentColor" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
         </svg>
-        <h2 class="state-title">No images yet — upload some</h2>
+        <h2 id="empty-title" class="state-title">No images yet — upload some</h2>
         <p class="state-text">Drop files anywhere on this page, or pick them from your device. JPG, PNG, GIF, WebP and AVIF up to 10 MB.</p>
         <button id="empty-upload-btn" class="btn btn-primary" type="button">Choose images</button>
       </section>
@@ -136,6 +140,12 @@
     <div class="lightbox-bar">
       <span id="lightbox-counter" class="lightbox-counter" aria-live="polite">0 / 0</span>
       <div class="lightbox-actions">
+        <button id="lightbox-move" class="lb-btn" type="button" aria-label="Move image to an album">
+          <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false">
+            <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
+            <path d="M9.5 13h5M12.5 10.5 15 13l-2.5 2.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+        </button>
         <a id="lightbox-download" class="lb-btn" href="#" download aria-label="Download image">
           <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false">
             <path d="M12 4v12M7 11l5 5 5-5M4 20h16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
@@ -182,6 +192,32 @@
     </div>
   </div>
 
+  <!-- New album dialog -->
+  <div id="album-dialog" class="confirm" role="dialog" aria-modal="true" aria-labelledby="album-dialog-title" hidden>
+    <form id="album-form" class="confirm-panel" novalidate>
+      <h2 id="album-dialog-title" class="confirm-title">New album</h2>
+      <label class="visually-hidden" for="album-name">Album name</label>
+      <input id="album-name" class="text-input" type="text" maxlength="50" placeholder="Album name" autocomplete="off" spellcheck="false">
+      <p id="album-error" class="dialog-error" role="alert" hidden></p>
+      <div class="confirm-actions">
+        <button id="album-cancel" class="btn" type="button">Cancel</button>
+        <button id="album-create" class="btn btn-primary" type="submit">Create</button>
+      </div>
+    </form>
+  </div>
+
+  <!-- Move dialog -->
+  <div id="move-dialog" class="confirm" role="dialog" aria-modal="true" aria-labelledby="move-title" aria-describedby="move-message" hidden>
+    <div class="confirm-panel">
+      <h2 id="move-title" class="confirm-title">Move to…</h2>
+      <p id="move-message" class="confirm-message"></p>
+      <div id="move-options" class="move-options"></div>
+      <div class="confirm-actions">
+        <button id="move-cancel" class="btn" type="button">Cancel</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Toasts -->
   <div id="toasts" class="toasts"></div>
 
@@ -190,10 +226,17 @@
       <button type="button" class="card-open">
         <img class="card-img" alt="" loading="lazy" decoding="async">
       </button>
+      <span class="card-album"></span>
       <figcaption class="card-caption">
         <span class="card-name"></span>
         <span class="card-size"></span>
       </figcaption>
+      <button type="button" class="card-move">
+        <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false">
+          <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
+          <path d="M9.5 13h5M12.5 10.5 15 13l-2.5 2.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+      </button>
       <button type="button" class="card-delete">
         <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false">
           <path d="M4 7h16M10 11v6M14 11v6M9 7V4h6v3M6 7l1 13h10l1-13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>

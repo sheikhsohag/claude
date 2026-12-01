@@ -9,6 +9,11 @@
   const ALLOWED_EXT = ['jpg', 'jpeg', 'png', 'gif', 'webp', 'avif'];
   const THEME_KEY = 'gallery-theme';
   const NETWORK_MESSAGE = "Can't reach the server. Check that it is running and try again.";
+  const EMPTY_TITLES = {
+    all: 'No images yet — upload some',
+    none: 'No images outside albums',
+    album: 'This album is empty.',
+  };
 
   const SORTS = {
     newest: (a, b) => b.mtime - a.mtime || compareNames(a, b),
@@ -63,6 +68,21 @@
     toasts: $('toasts'),
     cardTemplate: $('card-template'),
     toastTemplate: $('toast-template'),
+    albumBar: $('album-bar'),
+    albumList: $('album-list'),
+    albumNew: $('album-new'),
+    emptyTitle: $('empty-title'),
+    albumDialog: $('album-dialog'),
+    albumForm: $('album-form'),
+    albumName: $('album-name'),
+    albumError: $('album-error'),
+    albumCancel: $('album-cancel'),
+    albumCreate: $('album-create'),
+    lightboxMove: $('lightbox-move'),
+    moveDialog: $('move-dialog'),
+    moveMessage: $('move-message'),
+    moveOptions: $('move-options'),
+    moveCancel: $('move-cancel'),
   };
 
   /* ------------------------------------------------------------------ *
@@ -72,18 +92,23 @@
   const state = {
     status: 'loading', // 'loading' | 'ready' | 'error'
     images: [],
+    albums: [], // album names known from the server, including empty albums
+    filter: { kind: 'all', album: null }, // kind: 'all' | 'none' | 'album'
     view: [], // filtered + sorted list currently shown
     query: '',
     sort: 'newest',
   };
 
-  const cards = new Map(); // image name -> card element
+  const cards = new Map(); // image key -> card element
 
-  const lightbox = { open: false, name: null, opener: null };
+  const lightbox = { open: false, key: null, opener: null };
   const upload = { queue: [], total: 0, done: 0, succeeded: 0, running: false };
   let confirmResolve = null;
   let confirmOpener = null;
   let dragDepth = 0;
+  let albumDialogOpener = null;
+  let moveKey = null; // key of the image the move dialog is open for
+  let moveOpener = null;
 
   /* ------------------------------------------------------------------ *
    * Helpers
@@ -91,6 +116,32 @@
 
   function compareNames(a, b) {
     return a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' });
+  }
+
+  function compareText(a, b) {
+    return a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' });
+  }
+
+  /** An image is identified by album + name; neither part can contain "/". */
+  function imageKey(image) {
+    return (image.album === null ? '' : image.album) + '/' + image.name;
+  }
+
+  function imageApiPath(image) {
+    const album = image.album === null ? '' : encodeURIComponent(image.album) + '/';
+    return '/api/images/' + album + encodeURIComponent(image.name);
+  }
+
+  /** Returns a clean image object, or null when the server sent something unusable. */
+  function normalizeImage(image) {
+    if (!image || typeof image.name !== 'string' || typeof image.url !== 'string') return null;
+    return {
+      name: image.name,
+      album: typeof image.album === 'string' ? image.album : null,
+      url: image.url,
+      size: image.size,
+      mtime: image.mtime,
+    };
   }
 
   function extensionOf(name) {
@@ -227,15 +278,36 @@
    * Rendering
    * ------------------------------------------------------------------ */
 
-  function findImage(name) {
-    return state.images.find((image) => image.name === name) || null;
+  function findImage(key) {
+    return state.images.find((image) => imageKey(image) === key) || null;
+  }
+
+  /** Whether an image belongs to the entry selected in the album bar. */
+  function inScope(image) {
+    if (state.filter.kind === 'none') return image.album === null;
+    if (state.filter.kind === 'album') return image.album === state.filter.album;
+    return true;
+  }
+
+  /** Every album name: the ones the server listed plus any seen on an image. */
+  function albumNames() {
+    const names = new Set(state.albums);
+    state.images.forEach((image) => {
+      if (image.album !== null) names.add(image.album);
+    });
+    return Array.from(names).sort(compareText);
+  }
+
+  /** The album new uploads go to, or null for "no album". */
+  function uploadAlbum() {
+    return state.filter.kind === 'album' ? state.filter.album : null;
   }
 
   function computeView() {
     const query = state.query.trim().toLowerCase();
-    const list = query
-      ? state.images.filter((image) => image.name.toLowerCase().includes(query))
-      : state.images.slice();
+    const list = state.images.filter(
+      (image) => inScope(image) && (!query || image.name.toLowerCase().includes(query))
+    );
     list.sort(SORTS[state.sort] || SORTS.newest);
     return list;
   }
@@ -246,10 +318,12 @@
     const openBtn = card.querySelector('.card-open');
     const img = card.querySelector('.card-img');
 
-    card.dataset.name = image.name;
+    card.dataset.key = imageKey(image);
     openBtn.setAttribute('aria-label', 'Open ' + image.name);
+    card.querySelector('.card-album').textContent = image.album === null ? '' : image.album;
     card.querySelector('.card-name').textContent = image.name;
     card.querySelector('.card-size').textContent = formatSize(image.size);
+    card.querySelector('.card-move').setAttribute('aria-label', 'Move ' + image.name + ' to an album');
     card.querySelector('.card-delete').setAttribute('aria-label', 'Delete ' + image.name);
 
     img.addEventListener('load', () => {
@@ -264,12 +338,55 @@
   }
 
   function getCard(image) {
-    let card = cards.get(image.name);
+    const key = imageKey(image);
+    let card = cards.get(key);
     if (!card) {
       card = createCard(image);
-      cards.set(image.name, card);
+      cards.set(key, card);
     }
     return card;
+  }
+
+  function renderAlbumBar() {
+    const counts = new Map(albumNames().map((name) => [name, 0]));
+    let outside = 0;
+    state.images.forEach((image) => {
+      if (image.album === null) outside += 1;
+      else counts.set(image.album, counts.get(image.album) + 1);
+    });
+
+    const entries = [
+      { kind: 'all', album: '', label: 'All', count: state.images.length },
+      { kind: 'none', album: '', label: 'No album', count: outside },
+    ];
+    counts.forEach((count, name) => entries.push({ kind: 'album', album: name, label: name, count }));
+
+    // The chips are rebuilt on every render; put focus back where it was.
+    const active = document.activeElement;
+    const focusedId = active && els.albumList.contains(active) ? active.dataset.id : null;
+
+    els.albumList.textContent = '';
+    entries.forEach((entry) => {
+      const chip = document.createElement('button');
+      chip.type = 'button';
+      chip.className = 'album-chip';
+      chip.dataset.kind = entry.kind;
+      chip.dataset.album = entry.album;
+      chip.dataset.id = entry.kind + ':' + entry.album;
+      const selected = entry.kind === state.filter.kind &&
+        (entry.kind !== 'album' || entry.album === state.filter.album);
+      chip.setAttribute('aria-pressed', selected ? 'true' : 'false');
+
+      const label = document.createElement('span');
+      label.textContent = entry.label;
+      const count = document.createElement('span');
+      count.className = 'album-chip-count';
+      count.textContent = String(entry.count);
+      chip.append(label, count);
+
+      els.albumList.appendChild(chip);
+      if (chip.dataset.id === focusedId) chip.focus({ preventScroll: true });
+    });
   }
 
   function updateCount(total, shown) {
@@ -286,7 +403,7 @@
     const loading = state.status === 'loading';
     const failed = state.status === 'error';
     const view = loading || failed ? [] : computeView();
-    const total = state.images.length;
+    const total = loading || failed ? 0 : state.images.filter(inScope).length;
     state.view = view;
 
     // Reconcile the grid: reuse existing cards, only move the ones out of place.
@@ -296,6 +413,7 @@
       if (current !== card) els.grid.insertBefore(card, current || null);
     });
     while (els.grid.children.length > view.length) els.grid.lastElementChild.remove();
+    els.grid.classList.toggle('show-albums', state.filter.kind === 'all');
 
     els.main.setAttribute('aria-busy', loading ? 'true' : 'false');
     els.skeleton.hidden = !loading;
@@ -303,11 +421,16 @@
     els.stateEmpty.hidden = loading || failed || total > 0;
     els.stateNoMatch.hidden = loading || failed || total === 0 || view.length > 0;
     els.grid.hidden = view.length === 0;
+    els.albumBar.hidden = loading || failed;
 
+    if (!els.stateEmpty.hidden) {
+      els.emptyTitle.textContent = EMPTY_TITLES[state.filter.kind];
+    }
     if (!els.stateNoMatch.hidden) {
       els.noMatchText.textContent = 'No images match “' + state.query.trim() + '”.';
     }
 
+    renderAlbumBar();
     updateCount(total, view.length);
     syncLightbox();
   }
@@ -322,10 +445,19 @@
     try {
       const data = await api('/api/images');
       const list = data && Array.isArray(data.images) ? data.images : [];
-      state.images = list.filter((image) => image && typeof image.name === 'string' && typeof image.url === 'string');
+      const albums = data && Array.isArray(data.albums) ? data.albums : [];
+      state.images = list.map(normalizeImage).filter(Boolean);
+      state.albums = albums
+        .map((album) => (album ? album.name : null))
+        .filter((name) => typeof name === 'string');
+      // The selected album may have been removed on disk since the last load.
+      if (state.filter.kind === 'album' && !albumNames().includes(state.filter.album)) {
+        state.filter = { kind: 'all', album: null };
+      }
       state.status = 'ready';
     } catch (err) {
       state.images = [];
+      state.albums = [];
       state.status = 'error';
       els.errorText.textContent = err.message;
       toast(err.message, 'error');
@@ -338,11 +470,12 @@
    * ------------------------------------------------------------------ */
 
   function updateModalState() {
-    const anyOpen = !els.lightbox.hidden || !els.confirm.hidden;
+    const dialogOpen = !els.confirm.hidden || !els.albumDialog.hidden || !els.moveDialog.hidden;
+    const anyOpen = !els.lightbox.hidden || dialogOpen;
     document.body.classList.toggle('modal-open', anyOpen);
     els.app.inert = anyOpen;
-    // The lightbox sits behind the confirm dialog when both are open.
-    els.lightbox.inert = !els.confirm.hidden;
+    // The lightbox sits behind any dialog that is open on top of it.
+    els.lightbox.inert = dialogOpen;
   }
 
   function focusableIn(container) {
@@ -384,7 +517,7 @@
     }
     const i = ((index % count) + count) % count;
     const image = view[i];
-    lightbox.name = image.name;
+    lightbox.key = imageKey(image);
 
     if (els.lightboxImg.getAttribute('src') !== image.url) {
       els.lightboxStage.classList.add('is-loading');
@@ -411,8 +544,8 @@
     }
   }
 
-  function openLightbox(name, opener) {
-    const index = state.view.findIndex((image) => image.name === name);
+  function openLightbox(key, opener) {
+    const index = state.view.findIndex((image) => imageKey(image) === key);
     if (index === -1) return;
     lightbox.open = true;
     lightbox.opener = opener || null;
@@ -424,10 +557,10 @@
 
   function closeLightbox() {
     if (!lightbox.open) return;
-    const lastName = lightbox.name;
+    const lastKey = lightbox.key;
     const opener = lightbox.opener;
     lightbox.open = false;
-    lightbox.name = null;
+    lightbox.key = null;
     lightbox.opener = null;
     els.lightbox.hidden = true;
     els.lightboxStage.classList.remove('is-loading');
@@ -436,8 +569,8 @@
 
     // Return focus to the thumbnail that opened the viewer (or the last one viewed).
     let target = opener && opener.isConnected ? opener : null;
-    if (!target && lastName) {
-      const card = cards.get(lastName);
+    if (!target && lastKey) {
+      const card = cards.get(lastKey);
       if (card && card.isConnected) target = card.querySelector('.card-open');
     }
     (target || els.search).focus();
@@ -445,14 +578,14 @@
 
   function stepLightbox(delta) {
     if (!lightbox.open || state.view.length < 2) return;
-    const index = state.view.findIndex((image) => image.name === lightbox.name);
+    const index = state.view.findIndex((image) => imageKey(image) === lightbox.key);
     showInLightbox((index === -1 ? 0 : index) + delta);
   }
 
   /** Keep the open lightbox consistent when the list changes underneath it. */
   function syncLightbox() {
     if (!lightbox.open) return;
-    const index = state.view.findIndex((image) => image.name === lightbox.name);
+    const index = state.view.findIndex((image) => imageKey(image) === lightbox.key);
     if (index === -1) closeLightbox();
     else showInLightbox(index);
   }
@@ -512,32 +645,36 @@
    * Delete
    * ------------------------------------------------------------------ */
 
-  async function deleteImage(name, trigger) {
+  async function deleteImage(key, trigger) {
+    const image = findImage(key);
+    if (!image) return;
+    const name = image.name;
+
     const confirmed = await confirmDialog('“' + name + '” will be permanently removed. This can’t be undone.', trigger);
     if (!confirmed) return;
 
-    const card = cards.get(name);
+    const card = cards.get(key);
     if (card) card.classList.add('is-deleting');
 
     try {
-      await api('/api/images/' + encodeURIComponent(name), { method: 'DELETE' });
+      await api(imageApiPath(image), { method: 'DELETE' });
     } catch (err) {
       if (card) card.classList.remove('is-deleting');
       toast('Couldn’t delete ' + name + ': ' + err.message, 'error');
       return;
     }
 
-    const position = state.view.findIndex((image) => image.name === name);
+    const position = state.view.findIndex((item) => imageKey(item) === key);
     const hadFocus = card ? card.contains(document.activeElement) : false;
-    state.images = state.images.filter((image) => image.name !== name);
-    cards.delete(name);
+    state.images = state.images.filter((item) => imageKey(item) !== key);
+    cards.delete(key);
     render();
     toast('Deleted ' + name, 'success');
 
     // Keep keyboard users in place: move focus to the neighbouring card.
     if (hadFocus || document.activeElement === document.body) {
       const next = state.view[Math.min(Math.max(position, 0), state.view.length - 1)];
-      const nextCard = next ? cards.get(next.name) : null;
+      const nextCard = next ? cards.get(imageKey(next)) : null;
       const target = nextCard ? nextCard.querySelector('.card-open') : els.uploadBtn;
       target.focus({ preventScroll: true });
     }
@@ -565,11 +702,13 @@
     els.uploadStatus.hidden = false;
   }
 
-  function addImage(image) {
-    if (!image || typeof image.name !== 'string' || typeof image.url !== 'string') return;
-    // A re-upload of the same name replaces the existing entry.
-    state.images = state.images.filter((existing) => existing.name !== image.name);
-    cards.delete(image.name);
+  function addImage(raw) {
+    const image = normalizeImage(raw);
+    if (!image) return;
+    const key = imageKey(image);
+    // A re-upload of the same name into the same album replaces the existing entry.
+    state.images = state.images.filter((existing) => imageKey(existing) !== key);
+    cards.delete(key);
     state.images.unshift(image);
     if (state.status !== 'ready') state.status = 'ready';
     render();
@@ -587,7 +726,9 @@
     });
     if (!valid.length) return;
 
-    upload.queue.push(...valid);
+    // The target album is fixed when the files are chosen, not when each one is sent.
+    const album = uploadAlbum();
+    upload.queue.push(...valid.map((file) => ({ file, album })));
     upload.total += valid.length;
     if (upload.running) updateUploadStatus();
     else processUploads();
@@ -598,17 +739,15 @@
     let skipped = 0;
 
     while (upload.queue.length) {
-      const file = upload.queue.shift();
+      const { file, album } = upload.queue.shift();
       updateUploadStatus();
       try {
-        const data = await api('/api/upload', {
-          method: 'POST',
-          headers: {
-            'X-Filename': encodeURIComponent(file.name),
-            'Content-Type': file.type || 'application/octet-stream',
-          },
-          body: file,
-        });
+        const headers = {
+          'X-Filename': encodeURIComponent(file.name),
+          'Content-Type': file.type || 'application/octet-stream',
+        };
+        if (album !== null) headers['X-Album'] = encodeURIComponent(album);
+        const data = await api('/api/upload', { method: 'POST', headers, body: file });
         addImage(data && data.image);
         upload.succeeded += 1;
       } catch (err) {
@@ -692,6 +831,197 @@
   }
 
   /* ------------------------------------------------------------------ *
+   * Albums
+   * ------------------------------------------------------------------ */
+
+  function openAlbumDialog(opener) {
+    albumDialogOpener = opener || null;
+    els.albumName.value = '';
+    els.albumError.hidden = true;
+    els.albumDialog.hidden = false;
+    updateModalState();
+    els.albumName.focus();
+  }
+
+  function closeAlbumDialog() {
+    if (els.albumDialog.hidden) return;
+    const opener = albumDialogOpener;
+    albumDialogOpener = null;
+    els.albumDialog.hidden = true;
+    updateModalState();
+    if (opener && opener.isConnected) opener.focus();
+  }
+
+  async function submitAlbum(event) {
+    event.preventDefault();
+    if (els.albumCreate.disabled) return;
+    els.albumCreate.disabled = true;
+    els.albumError.hidden = true;
+    try {
+      const data = await api('/api/albums', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: els.albumName.value }),
+      });
+      const name = data && data.album && typeof data.album.name === 'string' ? data.album.name : null;
+      if (!name) throw new Error('Unexpected response from the server.');
+
+      if (!state.albums.includes(name)) state.albums.push(name);
+      state.filter = { kind: 'album', album: name };
+      closeAlbumDialog();
+      render();
+      toast('Created album ' + name, 'success');
+
+      const chip = Array.from(els.albumList.children).find((node) => node.dataset.id === 'album:' + name);
+      if (chip) chip.focus();
+    } catch (err) {
+      // Keep the dialog open so the name can be corrected.
+      els.albumError.textContent = err.message;
+      els.albumError.hidden = false;
+      els.albumName.focus();
+    } finally {
+      els.albumCreate.disabled = false;
+    }
+  }
+
+  function initAlbums() {
+    els.albumList.addEventListener('click', (event) => {
+      const chip = event.target.closest('.album-chip');
+      if (!chip) return;
+      const kind = chip.dataset.kind;
+      state.filter = { kind, album: kind === 'album' ? chip.dataset.album : null };
+      render();
+    });
+
+    els.albumNew.addEventListener('click', () => openAlbumDialog(els.albumNew));
+    els.albumForm.addEventListener('submit', submitAlbum);
+    els.albumCancel.addEventListener('click', closeAlbumDialog);
+    els.albumDialog.addEventListener('click', (event) => {
+      if (event.target === els.albumDialog) closeAlbumDialog();
+    });
+  }
+
+  /* ------------------------------------------------------------------ *
+   * Move
+   * ------------------------------------------------------------------ */
+
+  function openMoveDialog(key, opener) {
+    const image = findImage(key);
+    if (!image) return;
+    moveKey = key;
+    moveOpener = opener || null;
+
+    // Every place the image is not already in.
+    const targets = [];
+    if (image.album !== null) targets.push({ album: null, label: 'No album' });
+    albumNames().forEach((name) => {
+      if (name !== image.album) targets.push({ album: name, label: name });
+    });
+
+    els.moveMessage.textContent = targets.length
+      ? image.name
+      : 'There are no albums to move “' + image.name + '” to. Create one with “+ New album” first.';
+    els.moveOptions.textContent = '';
+    targets.forEach((target) => {
+      const option = document.createElement('button');
+      option.type = 'button';
+      option.className = 'btn move-option';
+      option.textContent = target.label;
+      // An album can never be named "", so "" safely stands for "no album".
+      option.dataset.album = target.album === null ? '' : target.album;
+      els.moveOptions.appendChild(option);
+    });
+
+    els.moveDialog.hidden = false;
+    updateModalState();
+    (els.moveOptions.firstElementChild || els.moveCancel).focus();
+  }
+
+  function closeMoveDialog() {
+    if (els.moveDialog.hidden) return;
+    const opener = moveOpener;
+    moveKey = null;
+    moveOpener = null;
+    els.moveDialog.hidden = true;
+    updateModalState();
+    if (opener && opener.isConnected) opener.focus();
+  }
+
+  async function moveImage(key, targetAlbum) {
+    const image = findImage(key);
+    if (!image) return;
+
+    const card = cards.get(key);
+    if (card) card.classList.add('is-deleting'); // dimmed and unclickable while the request runs
+
+    let moved;
+    try {
+      const data = await api(imageApiPath(image), {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ album: targetAlbum }),
+      });
+      moved = normalizeImage(data && data.image);
+      if (!moved) throw new Error('Unexpected response from the server.');
+    } catch (err) {
+      if (card) card.classList.remove('is-deleting');
+      toast('Couldn’t move ' + image.name + ': ' + err.message, 'error');
+      return;
+    }
+
+    const position = state.view.findIndex((item) => imageKey(item) === key);
+    const movedKey = imageKey(moved);
+
+    // Swap the image in place; drop any stale entry that already had the new key.
+    state.images = state.images
+      .filter((item) => imageKey(item) === key || imageKey(item) !== movedKey)
+      .map((item) => (imageKey(item) === key ? moved : item));
+    cards.delete(key);
+    cards.delete(movedKey);
+
+    // Keep the lightbox on the image if it is still in view, else on its neighbour.
+    if (lightbox.open && lightbox.key === key) {
+      if (inScope(moved)) {
+        lightbox.key = movedKey;
+      } else {
+        const rest = state.view.filter((item) => imageKey(item) !== key);
+        lightbox.key = rest.length ? imageKey(rest[Math.min(Math.max(position, 0), rest.length - 1)]) : null;
+      }
+    }
+
+    render();
+    toast('Moved to ' + (moved.album === null ? 'No album' : moved.album), 'success');
+
+    // The card that had focus may be gone: move focus to what took its place.
+    if (!lightbox.open && document.activeElement === document.body) {
+      const next = state.view[Math.min(Math.max(position, 0), state.view.length - 1)];
+      const nextCard = next ? cards.get(imageKey(next)) : null;
+      const target = nextCard ? nextCard.querySelector('.card-open') : els.uploadBtn;
+      target.focus({ preventScroll: true });
+    }
+  }
+
+  function initMove() {
+    els.lightboxMove.addEventListener('click', () => {
+      if (lightbox.key) openMoveDialog(lightbox.key, els.lightboxMove);
+    });
+
+    els.moveOptions.addEventListener('click', (event) => {
+      const option = event.target.closest('.move-option');
+      if (!option || !moveKey) return;
+      const key = moveKey;
+      const target = option.dataset.album === '' ? null : option.dataset.album;
+      closeMoveDialog();
+      moveImage(key, target);
+    });
+
+    els.moveCancel.addEventListener('click', closeMoveDialog);
+    els.moveDialog.addEventListener('click', (event) => {
+      if (event.target === els.moveDialog) closeMoveDialog();
+    });
+  }
+
+  /* ------------------------------------------------------------------ *
    * Controls + global keyboard
    * ------------------------------------------------------------------ */
 
@@ -719,16 +1049,21 @@
     els.grid.addEventListener('click', (event) => {
       const card = event.target.closest('.card');
       if (!card || !els.grid.contains(card)) return;
-      const name = card.dataset.name;
-      if (!findImage(name)) return;
+      const key = card.dataset.key;
+      if (!findImage(key)) return;
 
       const deleteBtn = event.target.closest('.card-delete');
       if (deleteBtn) {
-        deleteImage(name, deleteBtn);
+        deleteImage(key, deleteBtn);
+        return;
+      }
+      const moveBtn = event.target.closest('.card-move');
+      if (moveBtn) {
+        openMoveDialog(key, moveBtn);
         return;
       }
       const openBtn = event.target.closest('.card-open');
-      if (openBtn) openLightbox(name, openBtn);
+      if (openBtn) openLightbox(key, openBtn);
     });
 
     document.addEventListener('keydown', (event) => {
@@ -738,6 +1073,26 @@
           settleConfirm(false);
         } else if (event.key === 'Tab') {
           trapTab(event, els.confirm);
+        }
+        return;
+      }
+
+      if (!els.albumDialog.hidden) {
+        if (event.key === 'Escape') {
+          event.preventDefault();
+          closeAlbumDialog();
+        } else if (event.key === 'Tab') {
+          trapTab(event, els.albumDialog);
+        }
+        return;
+      }
+
+      if (!els.moveDialog.hidden) {
+        if (event.key === 'Escape') {
+          event.preventDefault();
+          closeMoveDialog();
+        } else if (event.key === 'Tab') {
+          trapTab(event, els.moveDialog);
         }
         return;
       }
@@ -777,6 +1132,8 @@
   initControls();
   initLightbox();
   initConfirm();
+  initAlbums();
+  initMove();
   initUpload();
   initDragAndDrop();
 
